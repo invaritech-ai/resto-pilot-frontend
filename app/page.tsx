@@ -5,101 +5,117 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
-import { ApiError, api, setAccessToken, type AuthResponse, type MeResponse } from "../lib/api";
+import {
+    ApiError,
+    api,
+    setAccessToken,
+    type AuthResponse,
+    type MeResponse,
+} from "../lib/api";
 import { getInitData } from "../lib/telegram";
 
 export default function HomePage() {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [loadingText, setLoadingText] = useState("Connecting…");
+    const router = useRouter();
+    const [error, setError] = useState<string | null>(null);
+    const [loadingText, setLoadingText] = useState("Connecting…");
 
-  useEffect(() => {
-    let cancelled = false;
+    useEffect(() => {
+        let cancelled = false;
 
-    async function run() {
-      await Promise.resolve();
-      try {
-        const initData = getInitData();
+        async function run() {
+            await Promise.resolve();
+            try {
+                const initData = getInitData();
 
-        if (!initData) {
-          const msg = "Open this inside Telegram";
-          setError(msg);
-          toast.error(msg);
-          return;
+                if (!initData) {
+                    const msg = "Open this inside Telegram";
+                    setError(msg);
+                    toast.error(msg);
+                    return;
+                }
+
+                setLoadingText("Signing in…");
+                const auth = await api<AuthResponse>("/auth/telegram-webapp", {
+                    method: "POST",
+                    json: { initData },
+                    auth: false,
+                });
+                if (cancelled) return;
+
+                setAccessToken(auth.access_token);
+
+                setLoadingText("Loading workspace…");
+                const me = await api<MeResponse>("/me");
+                if (cancelled) return;
+
+                const firstRestaurantId = me.restaurants?.[0]?.restaurant?.id;
+                if (!firstRestaurantId) router.replace("/onboarding");
+                else router.replace(`/r/${firstRestaurantId}`);
+            } catch (e) {
+                if (cancelled) return;
+                const msg =
+                    e instanceof ApiError && e.status === 401
+                        ? "Invalid Telegram session"
+                        : e instanceof Error
+                        ? e.message
+                        : String(e);
+                setError(msg);
+                toast.error(msg);
+            }
         }
 
-        setLoadingText("Signing in…");
-        const auth = await api<AuthResponse>("/auth/telegram-webapp", {
-          method: "POST",
-          json: { initData },
-          auth: false,
-        });
-        if (cancelled) return;
+        void run();
+        return () => {
+            cancelled = true;
+        };
+    }, [router]);
 
-        setAccessToken(auth.access_token);
-
-        setLoadingText("Loading workspace…");
-        const me = await api<MeResponse>("/me");
-        if (cancelled) return;
-
-        const firstRestaurantId = me.restaurants?.[0]?.restaurant?.id;
-        if (!firstRestaurantId) router.replace("/onboarding");
-        else router.replace(`/r/${firstRestaurantId}`);
-      } catch (e) {
-        if (cancelled) return;
-        const msg =
-          e instanceof ApiError && e.status === 401
-            ? "Invalid Telegram session"
-            : e instanceof Error
-              ? e.message
-              : String(e);
-        setError(msg);
-        toast.error(msg);
-      }
-    }
-
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
-  return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>Resto Pilot</CardTitle>
-          <CardDescription>Signing you in via Telegram</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error ? (
-            <>
-              <p className="text-sm font-medium text-red-600">{error}</p>
-              <Button
-                className="w-full"
-                onClick={() => {
-                  setError(null);
-                  router.refresh();
-                }}
-              >
-                Retry
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                {loadingText}
-              </p>
-              <div className="space-y-2">
-                <Skeleton className="h-3 w-5/6" />
-                <Skeleton className="h-3 w-2/3" />
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
+    return (
+        <div className="flex min-h-screen items-center justify-center p-4">
+            <Card className="w-full max-w-sm">
+                <CardHeader>
+                    <CardTitle>Resto Pilot</CardTitle>
+                    <CardDescription>
+                        Signing you in via Telegram
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    {error ? (
+                        <>
+                            <p className="text-sm font-medium text-red-600">
+                                {error}
+                            </p>
+                            <Button
+                                className="w-full"
+                                onClick={() => {
+                                    setError(null);
+                                    router.refresh();
+                                }}
+                            >
+                                Retry
+                            </Button>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                                {loadingText}
+                            </p>
+                            <div className="space-y-2">
+                                <Skeleton className="h-3 w-5/6" />
+                                <Skeleton className="h-3 w-2/3" />
+                            </div>
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
 }
