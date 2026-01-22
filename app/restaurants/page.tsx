@@ -2,54 +2,116 @@
 
 import { Building2, ChevronRight, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../../components/ui/dialog";
+import { Input } from "../../components/ui/input";
 import { Skeleton } from "../../components/ui/skeleton";
 import { ApiError, api, type MeResponse } from "../../lib/api";
+
+type CreateRestaurantResponse = {
+  id?: string;
+  name?: string;
+};
 
 export default function RestaurantsPage() {
   const router = useRouter();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Add restaurant dialog state
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<MeResponse>("/me");
+      setMe(data);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        toast.error("Session expired. Please reopen from Telegram.");
+        router.replace("/");
+        return;
+      }
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
   useEffect(() => {
     let cancelled = false;
 
-    async function load() {
-      try {
-        const data = await api<MeResponse>("/me");
-        if (!cancelled) {
-          setMe(data);
-        }
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 401) {
-          toast.error("Session expired. Please reopen from Telegram.");
-          router.replace("/");
-          return;
-        }
-        toast.error(e instanceof Error ? e.message : String(e));
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    async function run() {
+      await load();
     }
 
-    void load();
+    if (!cancelled) {
+      void run();
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [load]);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError("Restaurant name is required.");
+      toast.error("Restaurant name is required.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await api<CreateRestaurantResponse>("/restaurants", {
+        method: "POST",
+        json: { name: trimmed },
+      });
+
+      toast.success("Restaurant created");
+      setName("");
+      setDialogOpen(false);
+      // Refresh the list
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        toast.error("Session expired. Please reopen from Telegram.");
+        router.replace("/");
+        return;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const restaurants = me?.restaurants ?? [];
 
   return (
     <div className="min-h-screen p-4 pt-12">
       <main className="mx-auto w-full max-w-md space-y-4">
-        <p className="text-zinc-400">Select a restaurant to view or manage</p>
+        <p className="text-zinc-400">Select a restaurant to manage</p>
 
         {loading ? (
           <div className="space-y-3">
@@ -97,10 +159,53 @@ export default function RestaurantsPage() {
           </ul>
         )}
 
-        <Button variant="outline" className="w-full">
-          <Plus className="h-4 w-4" />
-          Add Restaurant
-        </Button>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button variant="outline" className="w-full">
+              <Plus className="h-4 w-4" />
+              Add Restaurant
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create restaurant</DialogTitle>
+              <DialogDescription>
+                Add a new restaurant to your account.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={onSubmit}>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Restaurant name</p>
+                  <Input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Resto Pilot Cafe"
+                    autoComplete="off"
+                  />
+                </div>
+
+                {error ? (
+                  <p className="text-sm font-medium text-red-600">{error}</p>
+                ) : null}
+              </div>
+
+              <DialogFooter className="mt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Creating…" : "Create"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );
