@@ -54,20 +54,8 @@ export default function RestaurantsPage() {
   }, [router]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function run() {
-      await load();
-    }
-
-    if (!cancelled) {
-      void run();
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [load]);
+        void load();
+      }, [load]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -159,7 +147,16 @@ export default function RestaurantsPage() {
           </ul>
         )}
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog
+          open={dialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open);
+            if (!open) {
+              setName("");
+              setError(null);
+            }
+          }}
+        >
           <DialogTrigger asChild>
             <Button variant="outline" className="w-full">
               <Plus className="h-4 w-4" />

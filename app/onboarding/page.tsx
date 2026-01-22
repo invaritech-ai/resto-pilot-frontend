@@ -55,19 +55,11 @@ export default function OnboardingPage() {
 
     setSubmitting(true);
     try {
-      const created = await api<CreateRestaurantResponse>(
+      await api<CreateRestaurantResponse>(
         "/restaurants",
         { method: "POST", json: { name: trimmed } },
       );
 
-      const me = await api<MeResponse>("/me");
-      const fromCreate = created?.id;
-      const fromMe =
-        me.restaurants?.find((r) => r.restaurant.name === trimmed)?.restaurant
-          .id ?? me.restaurants?.[0]?.restaurant?.id;
-      const restaurantId = fromCreate ?? fromMe;
-
-      if (!restaurantId) throw new Error("Restaurant created, but no id found.");
       toast.success("Restaurant created");
       router.replace("/restaurants");
     } catch (err) {
