@@ -22,7 +22,7 @@ import {
 } from "../lib/api";
 import { getInitData } from "../lib/telegram";
 
-const SKIP_TELEGRAM_AUTH = process.env.NEXT_PUBLIC_SKIP_TELEGRAM_AUTH === "true";
+const SKIP_TELEGRAM_AUTH = process.env.NEXT_PUBLIC_SKIP_TELEGRAM_AUTH === "false";
 const DEV_ACCESS_TOKEN = process.env.NEXT_PUBLIC_DEV_ACCESS_TOKEN;
 
 export default function HomePage() {
