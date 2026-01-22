@@ -27,9 +27,9 @@ export default function OnboardingPage() {
       await Promise.resolve();
       try {
         const me = await api<MeResponse>("/me");
-        const firstRestaurantId = me.restaurants?.[0]?.restaurant?.id;
-        if (!cancelled && firstRestaurantId) {
-          router.replace(`/r/${firstRestaurantId}`);
+        const hasRestaurants = me.restaurants?.length > 0;
+        if (!cancelled && hasRestaurants) {
+          router.replace("/restaurants");
         }
       } catch {
         if (!cancelled) router.replace("/");
@@ -69,7 +69,7 @@ export default function OnboardingPage() {
 
       if (!restaurantId) throw new Error("Restaurant created, but no id found.");
       toast.success("Restaurant created");
-      router.replace(`/r/${restaurantId}`);
+      router.replace("/restaurants");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         toast.error("Session expired. Please reopen from Telegram.");

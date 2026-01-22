@@ -22,6 +22,9 @@ import {
 } from "../lib/api";
 import { getInitData } from "../lib/telegram";
 
+const SKIP_TELEGRAM_AUTH = process.env.NEXT_PUBLIC_SKIP_TELEGRAM_AUTH === "true";
+const DEV_ACCESS_TOKEN = process.env.NEXT_PUBLIC_DEV_ACCESS_TOKEN;
+
 export default function HomePage() {
     const router = useRouter();
     const [error, setError] = useState<string | null>(null);
@@ -35,30 +38,45 @@ export default function HomePage() {
             try {
                 const initData = getInitData();
 
-                if (!initData) {
+                // Dev mode: use provided token or call /auth/dev endpoint
+                if (SKIP_TELEGRAM_AUTH && !initData) {
+                    setLoadingText("Signing in (dev mode)…");
+                    
+                    if (DEV_ACCESS_TOKEN) {
+                        // Use the provided dev token directly
+                        setAccessToken(DEV_ACCESS_TOKEN);
+                    } else {
+                        // Try /auth/dev endpoint
+                        const auth = await api<AuthResponse>("/auth/dev", {
+                            method: "POST",
+                            auth: false,
+                        });
+                        if (cancelled) return;
+                        setAccessToken(auth.access_token);
+                    }
+                } else if (!initData) {
                     const msg = "Open this inside Telegram";
                     setError(msg);
                     toast.error(msg);
                     return;
+                } else {
+                    setLoadingText("Signing in…");
+                    const auth = await api<AuthResponse>("/auth/telegram-webapp", {
+                        method: "POST",
+                        json: { initData },
+                        auth: false,
+                    });
+                    if (cancelled) return;
+                    setAccessToken(auth.access_token);
                 }
-
-                setLoadingText("Signing in…");
-                const auth = await api<AuthResponse>("/auth/telegram-webapp", {
-                    method: "POST",
-                    json: { initData },
-                    auth: false,
-                });
-                if (cancelled) return;
-
-                setAccessToken(auth.access_token);
 
                 setLoadingText("Loading workspace…");
                 const me = await api<MeResponse>("/me");
                 if (cancelled) return;
 
-                const firstRestaurantId = me.restaurants?.[0]?.restaurant?.id;
-                if (!firstRestaurantId) router.replace("/onboarding");
-                else router.replace(`/r/${firstRestaurantId}`);
+                const hasRestaurants = me.restaurants?.length > 0;
+                if (hasRestaurants) router.replace("/restaurants");
+                else router.replace("/onboarding");
             } catch (e) {
                 if (cancelled) return;
                 const msg =
